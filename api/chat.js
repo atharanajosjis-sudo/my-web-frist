@@ -8,13 +8,11 @@ module.exports = async (req, res) => {
     try { body = JSON.parse(body); } catch { body = {}; }
   }
   const message = body && body.message;
-
-  if (!message) {
-    return res.status(400).json({ error: "Message is required" });
-  }
+  if (!message) return res.status(400).json({ error: "Message is required" });
 
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) {
+    console.error("GROQ_API_KEY tidak ditemukan");
     return res.status(500).json({ error: "GROQ_API_KEY belum diatur di Vercel" });
   }
 
@@ -26,7 +24,7 @@ module.exports = async (req, res) => {
         "Content-Type": "application/json"
       },
       body: JSON.stringify({
-        model: "llama-3.1-8b-instant",
+        model: "openai/gpt-oss-120b",
         messages: [
           {
             role: "system",
@@ -38,15 +36,19 @@ module.exports = async (req, res) => {
       })
     });
 
+    const raw = await response.text();
+    console.log("Groq response status:", response.status);
+    console.log("Groq response body:", raw);
+
     if (!response.ok) {
-      const errText = await response.text();
-      return res.status(502).json({ error: "AI provider error", detail: errText });
+      return res.status(502).json({ error: "AI error", detail: raw });
     }
 
-    const data = await response.json();
+    const data = JSON.parse(raw);
     const reply = data.choices?.[0]?.message?.content || "Maaf, saya belum bisa menjawab.";
     return res.status(200).json({ reply });
-  } catch (error) {
-    return res.status(500).json({ error: "Internal server error" });
+  } catch (e) {
+    console.error("Server error:", e);
+    return res.status(500).json({ error: "Server error", detail: String(e) });
   }
 };
